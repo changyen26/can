@@ -1,292 +1,108 @@
-# Windmill Monitor
+# 風光互補發電監控系統（智慧農業）｜Wind–Solar Hybrid IoT Monitor
 
-Real-time wind turbine monitoring system with live data streaming and historical analytics.
+為智慧農業場域設計的風光互補發電監控系統。ESP32 量測風力發電機與太陽能板的電壓、電流，以及轉速、風速、溫溼度、氣壓，透過 HTTPS 上傳雲端；後端以 Server-Sent Events 即時推播到網頁儀表板，手機、電腦都能看到即時發電功率與歷史曲線，裝置斷線會自動標示離線。
 
-## Features
+An IoT monitoring system for a wind–solar hybrid power setup on a smart-farming site. ESP32 nodes measure generator/solar voltage and current plus RPM, wind speed, temperature, humidity and pressure, upload over HTTPS, and a Flask backend streams live readings to a React dashboard via Server-Sent Events.
 
-- Real-time sensor data monitoring via Server-Sent Events (SSE)
-- 7 key metrics: Voltage, Current, RPM, Pressure, Temperature, Humidity, Wind Speed
-- Interactive charts with multiple time ranges (5m, 1h, 24h)
-- Multi-device support
-- Online/Offline status detection
-- SQLite (default) with PostgreSQL support
-- API key protection for data ingestion
-- Responsive dashboard built with React + TypeScript
+<!-- 截圖與照片：放進 docs/images/ 後把下面兩行的註解拿掉 -->
+<!-- ![儀表板 Dashboard](docs/images/dashboard.png) -->
+<!-- ![現場裝置 Field device](docs/images/device.jpg) -->
 
-## Architecture
+## 架構 Architecture
 
-**Frontend + Backend Monolith**
-- Single Zeabur service
-- Flask serves both API and static frontend files
-- No CORS issues, simplified deployment
-
-## Project Structure
-
-```
-windmill-monitor/
-├── backend/
-│   ├── app.py              # Flask application
-│   ├── models.py           # Database models
-│   └── requirements.txt    # Python dependencies
-├── frontend/
-│   ├── src/
-│   │   ├── components/     # React components
-│   │   ├── App.tsx         # Main app
-│   │   ├── api.ts          # API client
-│   │   ├── types.ts        # TypeScript types
-│   │   └── index.css       # Styles
-│   ├── package.json
-│   └── vite.config.ts
-├── Procfile                # Zeabur/Heroku start command
-├── zbpack.json             # Zeabur build configuration
-├── .env.example            # Environment variables template
-└── README.md
+```mermaid
+flowchart LR
+  subgraph Field[田間 Field]
+    W[風力發電機<br/>Wind turbine] --> E[ESP32]
+    S[太陽能板<br/>Solar panel] --> E
+    N[溫溼度・氣壓・風速<br/>Env sensors] --> E
+  end
+  E -- "HTTPS POST /api/v1/ingest<br/>x-api-key" --> B[Flask REST API]
+  B --> D[(SQLite / PostgreSQL)]
+  B -- "Server-Sent Events" --> F[React + TypeScript<br/>儀表板 Dashboard]
+  F -- "REST: devices / latest / history" --> B
 ```
 
-## Local Development
+## 功能 Features
 
-### Prerequisites
+- **即時監控**：SSE 由伺服器主動推送，前端不必輪詢；連線每 15 秒送 keepalive
+- **功率計算**：後端自動算 P = V × I，並分別記錄風機電壓與太陽能電壓
+- **歷史曲線**：5 分鐘／1 小時／24 小時區間切換
+- **多裝置**：以 `device_id` 分流，超過 5 分鐘沒資料自動標示離線
+- **資料模擬器**：`simulator.py` 沒有硬體也能測整條流程
+- **手機版排版**：儀表板支援手機、平板、電腦
 
-- Python 3.9+
-- Node.js 18+
-- npm or yarn
+## 技術 Tech Stack
 
-### Setup
+| 層 | 技術 |
+|---|---|
+| 裝置 Device | ESP32（Wi-Fi，HTTPS POST） |
+| 後端 Backend | Python 3.11、Flask 3、Flask-SQLAlchemy、gunicorn＋gevent（SSE 長連線） |
+| 資料庫 DB | SQLite（預設）／PostgreSQL |
+| 前端 Frontend | React 18、TypeScript、Vite、Recharts |
+| 部署 Deploy | Docker（前端 nginx 映像）、gunicorn |
+| 測試 Test | pytest（上傳、金鑰驗證、輸入檢查、查詢、開發端點） |
 
-1. **Clone the repository**
+## 安全設計 Security
+
+- 上傳端點需要 `x-api-key`，用固定時間比對；**沒設定 `API_KEY` 時拒收所有上傳**（不使用預設金鑰）
+- 輸入檢查：JSON 格式、`device_id` 長度、時間戳、數值型別，查詢欄位用白名單、單次最多 5,000 筆
+- 開發用端點（產生模擬資料、清空資料）預設關閉，需設 `ENABLE_DEV_ENDPOINTS=1` **且**帶金鑰才可用
+- 伺服器錯誤只回通用訊息，細節寫進日誌
+
+## 本機執行 Quick Start
+
 ```bash
-git clone <your-repo-url>
-cd windmill-monitor
-```
-
-2. **Set up environment variables**
-```bash
-cp .env.example .env
-# Edit .env and set your API_KEY
-```
-
-3. **Install backend dependencies**
-```bash
+# 後端 Backend
 cd backend
-pip install -r requirements.txt
-```
+pip install -r requirements-dev.txt
+API_KEY=change-me python app.py            # http://localhost:5000
 
-4. **Install frontend dependencies**
-```bash
-cd ../frontend
-npm install
-```
-
-5. **Run backend (Terminal 1)**
-```bash
-cd backend
-python app.py
-```
-
-Backend will run on `http://localhost:5000`
-
-6. **Run frontend dev server (Terminal 2)**
-```bash
+# 前端 Frontend
 cd frontend
-npm run dev
+npm install && npm run dev                 # http://localhost:5173
+
+# 模擬裝置 Simulator（另開終端機）
+API_KEY=change-me python simulator.py
+
+# 測試 Tests
+cd backend && python -m pytest -q
 ```
 
-Frontend dev server will run on `http://localhost:5173` with API proxy to backend.
+## 環境變數 Environment
 
-### Building for Production
+| 變數 | 說明 | 必填 |
+|---|---|---|
+| `API_KEY` | 裝置上傳用金鑰；沒設就拒收上傳 | 是 |
+| `DATABASE_URL` | 空白＝SQLite；或 PostgreSQL 連線字串 | 否 |
+| `CORS_ORIGINS` | 允許的前端網域，逗號分隔；預設 `*`（只讀資料） | 否 |
+| `OFFLINE_THRESHOLD_SECONDS` | 幾秒沒資料算離線，預設 300 | 否 |
+| `ENABLE_DEV_ENDPOINTS` | 設 `1` 才開模擬／清空端點，正式環境不要開 | 否 |
+| `VITE_API_BASE_URL` | 前端呼叫的後端網址（建置時設定） | 否 |
 
-```bash
-# Build frontend
-cd frontend
-npm run build
+## API
 
-# The built files will be in frontend/dist/
-# Flask will serve these files automatically
-```
+| 方法 | 路徑 | 說明 |
+|---|---|---|
+| POST | `/api/v1/ingest` | 裝置上傳資料（需 `x-api-key`） |
+| GET | `/api/v1/stream?device_id=` | SSE 即時資料 |
+| GET | `/api/v1/devices` | 裝置清單與上線狀態 |
+| GET | `/api/v1/latest?device_id=` | 某裝置最新一筆 |
+| GET | `/api/v1/history?device_id=&from=&to=&metric=&limit=` | 歷史資料（時間為毫秒） |
+| GET | `/api/v1/health` | 健康檢查 |
 
-## Zeabur Deployment
+上傳範例 Ingest example：
 
-### Step 1: Prepare Your Repository
-
-1. Ensure all files are committed to Git
-2. Push to GitHub/GitLab
-
-### Step 2: Deploy to Zeabur
-
-1. Go to [Zeabur Dashboard](https://zeabur.com)
-2. Click "Create Project"
-3. Connect your Git repository
-4. Zeabur will auto-detect the project type
-
-### Step 3: Configure Environment Variables
-
-In Zeabur dashboard, add these environment variables:
-
-| Variable | Value | Required |
-|----------|-------|----------|
-| `API_KEY` | Your secret API key (e.g., `my-secure-key-12345`) | Yes |
-| `DATABASE_URL` | Leave empty for SQLite, or PostgreSQL URL | No |
-| `CORS_ORIGINS` | `*` (or specific origins) | No |
-| `OFFLINE_THRESHOLD_SECONDS` | `300` (5 minutes) | No |
-| `FLASK_ENV` | `production` | No |
-
-**Important Notes:**
-- For SQLite: Leave `DATABASE_URL` empty (default)
-- For PostgreSQL: Add a PostgreSQL service in Zeabur, then set `DATABASE_URL` to the connection string
-- Zeabur automatically sets the `PORT` variable
-
-### Step 4: Build & Deploy
-
-Zeabur will:
-1. Run `cd frontend && npm install && npm run build` (builds React app)
-2. Run `cd backend && pip install -r requirements.txt` (installs Python deps)
-3. Execute `Procfile` command to start the server
-
-### Step 5: Access Your App
-
-- Your app will be available at `https://<your-project>.zeabur.app`
-- Test the API health endpoint: `https://<your-project>.zeabur.app/api/v1/health`
-
-## API Endpoints
-
-### Health Check
-```
-GET /api/v1/health
-```
-
-### Get Devices
-```
-GET /api/v1/devices
-```
-
-Returns list of all devices with their online/offline status.
-
-### Get Latest Data
-```
-GET /api/v1/latest?device_id=esp32-001
-```
-
-Returns the most recent data point for a device.
-
-### Get Historical Data
-```
-GET /api/v1/history?device_id=esp32-001&from=1730000000000&to=1730003600000&metric=voltage_v&limit=1000
-```
-
-Parameters:
-- `device_id` (required): Device identifier
-- `from` (optional): Start timestamp in milliseconds
-- `to` (optional): End timestamp in milliseconds
-- `metric` (optional): Specific metric to retrieve
-- `limit` (optional, default: 1000): Max number of records
-
-### Ingest Data (Protected)
-```
-POST /api/v1/ingest
-Headers:
-  x-api-key: your-secret-api-key
-  Content-Type: application/json
-
-Body:
+```json
 {
   "device_id": "esp32-001",
   "ts": 1730000000000,
-  "voltage_v": 12.34,
-  "current_a": 1.23,
-  "rpm": 3450,
-  "pressure_hpa": 1013.25,
-  "temp_c": 25.6,
-  "humidity_pct": 55.2,
-  "wind_mps": 3.4
+  "voltage_v": 12.34, "current_a": 1.23, "rpm": 3450,
+  "pressure_hpa": 1013.25, "temp_c": 25.6, "humidity_pct": 55.2, "wind_mps": 3.4,
+  "wind_voltage_v": 5.1, "solar_voltage_v": 18.2
 }
 ```
 
-### Real-time Stream (SSE)
-```
-GET /api/v1/stream?device_id=esp32-001
-```
+## 其他文件
 
-Opens an SSE connection for real-time updates.
-
-## Environment Variables
-
-| Variable | Description | Default |
-|----------|-------------|---------|
-| `API_KEY` | Secret key for ingest endpoint | `dev-secret-key` |
-| `DATABASE_URL` | Database connection string | `sqlite:///windmill.db` |
-| `CORS_ORIGINS` | Allowed origins (comma-separated) | `*` |
-| `OFFLINE_THRESHOLD_SECONDS` | Seconds before device marked offline | `300` |
-| `FLASK_ENV` | Flask environment | `production` |
-| `PORT` | Server port | `5000` |
-
-## ESP32 Integration Example
-
-```cpp
-#include <WiFi.h>
-#include <HTTPClient.h>
-#include <ArduinoJson.h>
-
-const char* serverUrl = "https://your-app.zeabur.app/api/v1/ingest";
-const char* apiKey = "your-secret-api-key";
-
-void sendData() {
-  HTTPClient http;
-  http.begin(serverUrl);
-  http.addHeader("Content-Type", "application/json");
-  http.addHeader("x-api-key", apiKey);
-
-  StaticJsonDocument<256> doc;
-  doc["device_id"] = "esp32-001";
-  doc["ts"] = millis();
-  doc["voltage_v"] = 12.34;
-  doc["current_a"] = 1.23;
-  doc["rpm"] = 3450;
-  doc["pressure_hpa"] = 1013.25;
-  doc["temp_c"] = 25.6;
-  doc["humidity_pct"] = 55.2;
-  doc["wind_mps"] = 3.4;
-
-  String json;
-  serializeJson(doc, json);
-
-  int httpCode = http.POST(json);
-  http.end();
-}
-```
-
-## Database Migration (SQLite to PostgreSQL)
-
-If you need to switch from SQLite to PostgreSQL:
-
-1. Add PostgreSQL service in Zeabur
-2. Set `DATABASE_URL` environment variable to PostgreSQL connection string
-3. Redeploy (database tables will be created automatically)
-
-**Note:** Data migration requires manual export/import.
-
-## Troubleshooting
-
-### Frontend shows "No devices found"
-- Check if data has been sent to `/api/v1/ingest`
-- Verify API key is correct
-- Check backend logs
-
-### SSE not connecting
-- Ensure browser supports EventSource
-- Check network tab for connection errors
-- Verify device_id exists
-
-### Database errors on Zeabur
-- For SQLite: Check file permissions (SQLite might not persist on Zeabur)
-- **Recommended:** Use PostgreSQL for production on Zeabur
-
-### API returns 401 Unauthorized
-- Verify `x-api-key` header matches `API_KEY` environment variable
-
-## License
-
-MIT
-
-## Support
-
-For issues and questions, please open an issue on GitHub.
+`SIMULATOR_GUIDE.md`（模擬器）、`TESTING.md`／`LOCAL_TESTING.md`（測試）、`MOBILE_GUIDE.md`（手機版）、`POWER_MONITOR_GUIDE.md`（介面）

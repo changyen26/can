@@ -1,4 +1,5 @@
 import os
+import hmac
 import json
 import time
 import logging
@@ -48,14 +49,26 @@ if app.config['SQLALCHEMY_DATABASE_URI'].startswith('postgres://'):
     app.config['SQLALCHEMY_DATABASE_URI'] = app.config['SQLALCHEMY_DATABASE_URI'].replace('postgres://', 'postgresql://', 1)
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 
-API_KEY = os.getenv('API_KEY', 'dev-secret-key')
+# 上傳用金鑰：沒設定就不收資料（不再有預設值，避免金鑰等於公開）
+API_KEY = os.getenv('API_KEY', '')
+# 開發用端點（產生模擬資料、清空資料）預設關閉，本機測試才設 ENABLE_DEV_ENDPOINTS=1
+ENABLE_DEV_ENDPOINTS = os.getenv('ENABLE_DEV_ENDPOINTS', '') == '1'
+# 單次查歷史資料的上限
+MAX_HISTORY_LIMIT = 5000
+# 可查詢的感測欄位（白名單）
+METRIC_FIELDS = (
+    'voltage_v', 'current_a', 'power_w', 'rpm', 'pressure_hpa', 'temp_c',
+    'humidity_pct', 'wind_mps', 'wind_voltage_v', 'solar_voltage_v',
+)
 # CORS origins - allow all if not specified
 cors_env = os.getenv('CORS_ORIGINS', '*')
 CORS_ORIGINS = cors_env.split(',') if cors_env != '*' else '*'
 OFFLINE_THRESHOLD_SECONDS = int(os.getenv('OFFLINE_THRESHOLD_SECONDS', '300'))
 
 logger.info(f"Starting Windmill Monitor API")
-logger.info(f"Database: {app.config['SQLALCHEMY_DATABASE_URI']}")
+logger.info(f"Database: {app.config['SQLALCHEMY_DATABASE_URI'].split('://')[0]}")
+if not API_KEY:
+    logger.warning("API_KEY 未設定：/api/v1/ingest 會拒絕所有上傳")
 logger.info(f"API Key: {API_KEY}")
 logger.info(f"CORS Origins: {CORS_ORIGINS}")
 
@@ -85,8 +98,11 @@ def require_api_key(f):
     """Decorator to protect endpoints with API key"""
     @wraps(f)
     def decorated_function(*args, **kwargs):
-        provided_key = request.headers.get('x-api-key')
-        if provided_key != API_KEY:
+        if not API_KEY:
+            return jsonify({'error': 'Server API key not configured'}), 503
+        provided_key = request.headers.get('x-api-key') or ''
+        # 用固定時間比對，避免從回應時間猜出金鑰
+        if not hmac.compare_digest(provided_key.encode(), API_KEY.encode()):
             return jsonify({'error': 'Invalid or missing API key'}), 401
         return f(*args, **kwargs)
     return decorated_function
@@ -114,7 +130,9 @@ def index():
 def ingest():
     """Receive and store device data"""
     try:
-        data = request.get_json()
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            return jsonify({'error': 'Request body must be a JSON object'}), 400
         logger.info(f"📥 Received ingest request: device_id={data.get('device_id')}, ts={data.get('ts')}")
 
         # Validate required fields
@@ -123,6 +141,15 @@ def ingest():
             if field not in data:
                 logger.warning(f"❌ Missing required field: {field}")
                 return jsonify({'error': f'Missing required field: {field}'}), 400
+
+        device_id = data['device_id']
+        if not isinstance(device_id, str) or not device_id.strip() or len(device_id) > 100:
+            return jsonify({'error': "Invalid 'device_id': must be a non-empty string up to 100 characters"}), 400
+        try:
+            ts_ms = int(data['ts'])
+            timestamp = from_timestamp_utc(ts_ms)
+        except (ValueError, TypeError, OverflowError, OSError):
+            return jsonify({'error': "Invalid 'ts': must be a Unix timestamp in milliseconds"}), 400
 
         # Helper function to safely convert to float
         def safe_float(value, field_name):
@@ -164,8 +191,8 @@ def ingest():
 
         # Create device data entry
         device_data = DeviceData(
-            device_id=data['device_id'],
-            timestamp=from_timestamp_utc(data['ts']),  # Store as UTC
+            device_id=device_id,
+            timestamp=timestamp,  # Store as UTC
             voltage_v=voltage,
             current_a=current,
             power_w=power,
@@ -208,9 +235,9 @@ def ingest():
         }), 201
 
     except Exception as e:
-        logger.error(f"❌ Error in ingest: {str(e)}")
+        logger.exception("❌ Error in ingest")
         db.session.rollback()
-        return jsonify({'error': str(e)}), 500
+        return jsonify({'error': 'Internal server error'}), 500
 
 
 @app.route('/api/v1/stream')
@@ -283,8 +310,8 @@ def get_devices():
         logger.info(f"✅ Returning {len(device_list)} device(s)")
         return jsonify({'devices': device_list})
     except Exception as e:
-        logger.error(f"❌ Error getting devices: {str(e)}")
-        return jsonify({'error': str(e)}), 500
+        logger.exception("❌ Error getting devices")
+        return jsonify({'error': 'Internal server error'}), 500
 
 
 @app.route('/api/v1/latest')
@@ -321,8 +348,9 @@ def get_latest():
                 'solar_voltage_v': latest.solar_voltage_v
             }
         })
-    except Exception as e:
-        return jsonify({'error': str(e)}), 500
+    except Exception:
+        logger.exception("❌ Error handling request")
+        return jsonify({'error': 'Internal server error'}), 500
 
 
 @app.route('/api/v1/history')
@@ -336,6 +364,9 @@ def get_history():
 
     if not device_id:
         return jsonify({'error': 'device_id parameter required'}), 400
+    if metric and metric not in METRIC_FIELDS:
+        return jsonify({'error': f"Unknown metric '{metric}'"}), 400
+    limit = max(1, min(limit or 1000, MAX_HISTORY_LIMIT))
 
     try:
         query = DeviceData.query.filter_by(device_id=device_id)
@@ -383,8 +414,9 @@ def get_history():
             'count': len(history),
             'history': history
         })
-    except Exception as e:
-        return jsonify({'error': str(e)}), 500
+    except Exception:
+        logger.exception("❌ Error handling request")
+        return jsonify({'error': 'Internal server error'}), 500
 
 
 @app.route('/api/v1/health')
@@ -395,11 +427,15 @@ def health():
 
 # Development endpoints
 @app.route('/api/v1/dev/simulate', methods=['POST'])
+@require_api_key
 def simulate_data():
     """Development only: Simulate device data"""
+    if not ENABLE_DEV_ENDPOINTS:
+        return jsonify({'error': 'Not found'}), 404
     try:
-        count = request.json.get('count', 20) if request.json else 20
-        device_id = request.json.get('device_id', 'esp32-001') if request.json else 'esp32-001'
+        body = request.get_json(silent=True) or {}
+        count = max(1, min(int(body.get('count', 20)), 1000))
+        device_id = str(body.get('device_id', 'esp32-001'))[:100]
 
         logger.info(f"🧪 Simulating {count} data points for device {device_id}")
 
@@ -445,14 +481,17 @@ def simulate_data():
         }), 201
 
     except Exception as e:
-        logger.error(f"❌ Error simulating data: {str(e)}")
+        logger.exception("❌ Error simulating data")
         db.session.rollback()
-        return jsonify({'error': str(e)}), 500
+        return jsonify({'error': 'Internal server error'}), 500
 
 
 @app.route('/api/v1/dev/clear', methods=['POST'])
+@require_api_key
 def clear_data():
     """Development only: Clear all device data"""
+    if not ENABLE_DEV_ENDPOINTS:
+        return jsonify({'error': 'Not found'}), 404
     try:
         count = db.session.query(DeviceData).count()
         db.session.query(DeviceData).delete()
@@ -467,9 +506,9 @@ def clear_data():
         })
 
     except Exception as e:
-        logger.error(f"❌ Error clearing data: {str(e)}")
+        logger.exception("❌ Error clearing data")
         db.session.rollback()
-        return jsonify({'error': str(e)}), 500
+        return jsonify({'error': 'Internal server error'}), 500
 
 
 if __name__ == '__main__':

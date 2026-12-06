@@ -7,6 +7,7 @@
 
 import time
 import random
+import os
 import requests
 import json
 from datetime import datetime
@@ -14,9 +15,10 @@ from datetime import datetime
 # ========== 設定區 ==========
 
 # API 設定
-#API_URL = "http://localhost:5000/api/v1/ingest"  # 本地測試
-API_URL = "https://cyutfan-backend.zeabur.app/api/v1/ingest"  # Zeabur 部署
-API_KEY = "dev-secret-key"
+# 從環境變數讀，金鑰不寫在程式裡
+#   API_URL=https://你的網域/api/v1/ingest API_KEY=... python simulator.py
+API_URL = os.getenv("API_URL", "http://localhost:5000/api/v1/ingest")
+API_KEY = os.getenv("API_KEY", "")
 
 # 設備 ID
 DEVICE_ID = "esp32-001"
@@ -100,7 +102,7 @@ def main():
     print("🌪️  風力發電機數據模擬器")
     print("=" * 70)
     print(f"📡 API 位址: {API_URL}")
-    print(f"🔑 API Key: {API_KEY}")
+    print(f"🔑 API Key: {'已設定' if API_KEY else '未設定（請設環境變數 API_KEY）'}")
     print(f"📟 設備 ID: {DEVICE_ID}")
     print(f"⏱️  發送間隔: {INTERVAL} 秒")
     print("=" * 70)
