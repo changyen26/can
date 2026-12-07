@@ -1,4 +1,4 @@
-# 風光互補發電監控系統（智慧農業）｜Wind–Solar Hybrid IoT Monitor
+# EcoHelix 風光互補發電監控系統（智慧農業）｜Wind–Solar Hybrid IoT Monitor
 
 為智慧農業場域設計的風光互補發電監控系統。ESP32 量測風力發電機與太陽能板的電壓、電流，以及轉速、風速、溫溼度、氣壓，透過 HTTPS 上傳雲端；後端以 Server-Sent Events 即時推播到網頁儀表板，手機、電腦都能看到即時發電功率與歷史曲線，裝置斷線會自動標示離線。
 
@@ -10,8 +10,15 @@ An IoT monitoring system for a wind–solar hybrid power setup on a smart-farmin
 
 > 截圖為本機以 24 小時模擬資料執行的畫面。Screenshots show the app running locally with 24 h of simulated data.
 
-<!-- 現場裝置照片：放進 docs/images/device.jpg 後拿掉這行註解 -->
-<!-- ![現場裝置 Field device](docs/images/device.jpg) -->
+### 實體裝置 Hardware
+
+<p align="center">
+  <img src="docs/images/device-exhibit.jpg" height="420" alt="EcoHelix 展場">
+  <img src="docs/images/device-overview.jpg" height="420" alt="EcoHelix 實體">
+</p>
+
+EcoHelix 實體：螺旋形垂直軸風機（低風速可啟動、不受風向影響）加上太陽能板，供電給感測與無線模組；監控資料由本 repo 的後端與儀表板處理。
+EcoHelix prototype: a helical vertical-axis wind turbine plus a solar panel powering low-energy sensors and wireless modules; this repo is its cloud backend and dashboard.
 
 ## 架構 Architecture
 
