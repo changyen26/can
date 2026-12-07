@@ -20,6 +20,9 @@ An IoT monitoring system for a wind–solar hybrid power setup on a smart-farmin
 EcoHelix 實體：螺旋形垂直軸風機（低風速可啟動、不受風向影響）加上太陽能板，供電給感測與無線模組；監控資料由本 repo 的後端與儀表板處理。
 EcoHelix prototype: a helical vertical-axis wind turbine plus a solar panel powering low-energy sensors and wireless modules; this repo is its cloud backend and dashboard.
 
+**分工 Credits**：外觀與結構由朝陽科大工業設計系團隊設計；整套智慧農業資訊系統（太陽能追日控制、感測與上傳、雲端後端、儀表板）由 [@changyen26](https://github.com/changyen26) 開發。
+The product and structural design is by an industrial design student team at CYUT; the smart-farming information system (solar tracking control, sensing and upload, cloud backend, dashboard) was built by [@changyen26](https://github.com/changyen26).
+
 ## 架構 Architecture
 
 ```mermaid
