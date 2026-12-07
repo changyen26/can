@@ -51,7 +51,7 @@ flowchart LR
 
 | 層 | 技術 |
 |---|---|
-| 裝置 Device | ESP32（Wi-Fi，HTTPS POST） |
+| 裝置 Device | ESP32、INA219、BME280、光敏電阻＋伺服馬達雙軸追日（[firmware/](firmware/README.md)，重寫版） |
 | 後端 Backend | Python 3.11、Flask 3、Flask-SQLAlchemy、gunicorn＋gevent（SSE 長連線） |
 | 資料庫 DB | SQLite（預設）／PostgreSQL |
 | 前端 Frontend | React 18、TypeScript、Vite、Recharts |
@@ -64,6 +64,11 @@ flowchart LR
 - 輸入檢查：JSON 格式、`device_id` 長度、時間戳、數值型別，查詢欄位用白名單、單次最多 5,000 筆
 - 開發用端點（產生模擬資料、清空資料）預設關閉，需設 `ENABLE_DEV_ENDPOINTS=1` **且**帶金鑰才可用
 - 伺服器錯誤只回通用訊息，細節寫進日誌
+
+## 韌體 Firmware
+
+`firmware/ecohelix_node/`：ESP32 雙軸太陽能追日、量測風機與太陽能電壓電流、環境感測、每 5 秒上傳（PlatformIO）。
+**這是 2026-12 依原系統功能重新撰寫的版本，不是展場當時燒錄的原始程式**，說明見 [firmware/README.md](firmware/README.md)。
 
 ## 本機執行 Quick Start
 
