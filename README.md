@@ -4,8 +4,13 @@
 
 An IoT monitoring system for a wind–solar hybrid power setup on a smart-farming site. ESP32 nodes measure generator/solar voltage and current plus RPM, wind speed, temperature, humidity and pressure, upload over HTTPS, and a Flask backend streams live readings to a React dashboard via Server-Sent Events.
 
-<!-- 截圖與照片：放進 docs/images/ 後把下面兩行的註解拿掉 -->
-<!-- ![儀表板 Dashboard](docs/images/dashboard.png) -->
+![儀表板（電腦版） Dashboard](docs/images/dashboard-desktop.png)
+
+<p align="center"><img src="docs/images/dashboard-mobile.png" width="280" alt="儀表板（手機版） Mobile dashboard"></p>
+
+> 截圖為本機以 24 小時模擬資料執行的畫面。Screenshots show the app running locally with 24 h of simulated data.
+
+<!-- 現場裝置照片：放進 docs/images/device.jpg 後拿掉這行註解 -->
 <!-- ![現場裝置 Field device](docs/images/device.jpg) -->
 
 ## 架構 Architecture
