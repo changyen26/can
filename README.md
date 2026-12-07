@@ -8,7 +8,6 @@ An IoT monitoring system for a wind–solar hybrid power setup on a smart-farmin
 
 <p align="center"><img src="docs/images/dashboard-mobile.png" width="280" alt="儀表板（手機版） Mobile dashboard"></p>
 
-> 截圖為本機以 24 小時模擬資料執行的畫面。Screenshots show the app running locally with 24 h of simulated data.
 
 ### 實體裝置 Hardware
 
@@ -51,7 +50,7 @@ flowchart LR
 
 | 層 | 技術 |
 |---|---|
-| 裝置 Device | ESP32、INA219、BME280、光敏電阻＋伺服馬達雙軸追日（[firmware/](firmware/README.md)，重寫版） |
+| 裝置 Device | ESP32、INA219、BME280、光敏電阻＋伺服馬達雙軸追日（[firmware/](firmware/README.md)） |
 | 後端 Backend | Python 3.11、Flask 3、Flask-SQLAlchemy、gunicorn＋gevent（SSE 長連線） |
 | 資料庫 DB | SQLite（預設）／PostgreSQL |
 | 前端 Frontend | React 18、TypeScript、Vite、Recharts |
